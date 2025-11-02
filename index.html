@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firebase Revenue Dashboard</title>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .controls {
+            padding: 25px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .control-group label {
+            font-weight: 600;
+            color: #495057;
+            font-size: 0.9em;
+        }
+
+        .control-group input,
+        .control-group select {
+            padding: 10px 15px;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+
+        .control-group input:focus,
+        .control-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            padding: 25px;
+            background: #f8f9fa;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .stat-card h3 {
+            color: #6c757d;
+            font-size: 0.9em;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        .stat-card .value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .content {
+            padding: 25px;
+            overflow-x: auto;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 50px;
+            font-size: 1.2em;
+            color: #6c757d;
+        }
+
+        .loading::after {
+            content: '...';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        thead {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        th {
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.9em;
+            letter-spacing: 0.5px;
+        }
+
+        th:hover {
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        th.sort-asc::after {
+            content: ' ▲';
+            font-size: 0.8em;
+        }
+
+        th.sort-desc::after {
+            content: ' ▼';
+            font-size: 0.8em;
+        }
+
+        tbody tr {
+            border-bottom: 1px solid #e0e0e0;
+            transition: background 0.2s;
+        }
+
+        tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        td {
+            padding: 15px;
+            color: #495057;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .status.active {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.pending {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status.completed {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .status.cancelled {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .price {
+            font-weight: 600;
+            color: #28a745;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px;
+            border-left: 4px solid #dc3545;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 50px;
+            color: #6c757d;
+        }
+
+        .empty-state svg {
+            width: 100px;
+            height: 100px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 1.8em;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            .control-group {
+                width: 100%;
+            }
+
+            table {
+                font-size: 0.85em;
+            }
+
+            th, td {
+                padding: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Firebase Revenue Dashboard</h1>
+            <p>Quản lý và theo dõi dữ liệu revenue từ Firebase Realtime Database</p>
+        </div>
+
+        <div class="stats" id="stats">
+            <div class="stat-card">
+                <h3>Tổng số đơn</h3>
+                <div class="value" id="totalOrders">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Tổng giá trị</h3>
+                <div class="value" id="totalRevenue">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Đơn thành công</h3>
+                <div class="value" id="successOrders">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Trạng thái kết nối</h3>
+                <div class="value" id="connectionStatus" style="font-size: 1.2em;">🔄</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label>Tìm kiếm (MKT PT)</label>
+                <input type="text" id="searchInput" placeholder="Nhập tên marketing...">
+            </div>
+            <div class="control-group">
+                <label>Lọc theo trạng thái</label>
+                <select id="statusFilter">
+                    <option value="">Tất cả</option>
+                    <option value="Thành công">Thành công</option>
+                    <option value="Đang xử lý">Đang xử lý</option>
+                    <option value="Hoàn thành">Hoàn thành</option>
+                    <option value="Hủy">Hủy</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Sắp xếp theo</label>
+                <select id="sortBy">
+                    <option value="none">Không sắp xếp</option>
+                    <option value="price-asc">Giá tăng dần</option>
+                    <option value="price-desc">Giá giảm dần</option>
+                    <option value="date-asc">Ngày cũ nhất</option>
+                    <option value="date-desc">Ngày mới nhất</option>
+                </select>
+            </div>
+            <div class="control-group" style="justify-content: flex-end;">
+                <button class="btn btn-primary" onclick="refreshData()">🔄 Làm mới</button>
+                <button class="btn btn-secondary" onclick="clearFilters()">🗑️ Xóa bộ lọc</button>
+            </div>
+        </div>
+
+        <div class="content">
+            <div id="loading" class="loading">Đang tải dữ liệu</div>
+            <div id="error" style="display: none;"></div>
+            <div id="result"></div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK v12.5.0 Modular - Sử dụng ES Modules -->
+    <script type="module">
+        // ============================================
+        // IMPORT FIREBASE MODULES
+        // ============================================
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-analytics.js";
+
+        // ============================================
+        // CẤU HÌNH FIREBASE
+        // ============================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyAYKCMNgkpzGwouQPTK81MQhp9UUMqh1UI",
+            authDomain: "fir-firebase-project-11a17.firebaseapp.com",
+            databaseURL: "https://fir-firebase-project-11a17-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "fir-firebase-project-11a17",
+            storageBucket: "fir-firebase-project-11a17.firebasestorage.app",
+            messagingSenderId: "372886581925",
+            appId: "1:372886581925:web:0df4c70ff5b5961ad2d34c",
+            measurementId: "G-YV57XWXW9E"
+        };
+
+        // ============================================
+        // KHỞI TẠO FIREBASE
+        // ============================================
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+        const database = getDatabase(app);
+
+        // ============================================
+        // BIẾN TOÀN CỤC
+        // ============================================
+        let allData = {};
+        let currentData = {};
+        let sortState = {
+            column: null,
+            direction: 'asc'
+        };
+        let revenueUnsubscribe = null; // Lưu function unsubscribe để cleanup
+
+        // ============================================
+        // HÀM CẬP NHẬT TRẠNG THÁI KẾT NỐI
+        // ============================================
+        function updateConnectionStatus(status) {
+            const statusEl = document.getElementById('connectionStatus');
+            if (statusEl) {
+                statusEl.textContent = status;
+                statusEl.style.fontSize = '1em';
+            }
+        }
+
+        // ============================================
+        // HÀM HIỂN THỊ LỖI
+        // ============================================
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.style.display = 'block';
+            errorDiv.className = 'error';
+            errorDiv.innerHTML = `<strong>⚠️ Lỗi:</strong> ${message}`;
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        // ============================================
+        // HÀM LẤY DỮ LIỆU TỪ FIREBASE
+        // ============================================
+        function fetchData() {
+            // Kiểm tra database đã được khởi tạo chưa
+            if (!database) {
+                showError('Firebase chưa được khởi tạo. Vui lòng kiểm tra cấu hình.');
+                updateConnectionStatus('🔴 Chưa khởi tạo');
+                return;
+            }
+
+            const loadingEl = document.getElementById('loading');
+            loadingEl.style.display = 'block';
+            document.getElementById('error').style.display = 'none';
+
+            // Hủy subscription cũ nếu có
+            if (revenueUnsubscribe) {
+                revenueUnsubscribe();
+                revenueUnsubscribe = null;
+            }
+
+            try {
+                // Truy vấn node gốc vì dữ liệu revenue_001, revenue_002... nằm trực tiếp ở gốc
+                const rootRef = ref(database, "/");
+
+                console.log('🔍 Đang kết nối đến Firebase Realtime Database...');
+                console.log('📍 Path: / (node gốc)');
+
+                // Lắng nghe thay đổi realtime - tự động cập nhật khi có thay đổi
+                revenueUnsubscribe = onValue(rootRef, (snapshot) => {
+                    loadingEl.style.display = 'none';
+                    
+                    if (snapshot.exists()) {
+                        const rootData = snapshot.val();
+                        console.log('✅ Đã nhận dữ liệu từ Firebase:', rootData);
+                        
+                        // Lọc các key bắt đầu bằng 'revenue_'
+                        allData = {};
+                        if (rootData && typeof rootData === 'object') {
+                            Object.keys(rootData).forEach(key => {
+                                if (key.startsWith('revenue_')) {
+                                    allData[key] = rootData[key];
+                                }
+                            });
+                        }
+                        
+                        const revenueCount = Object.keys(allData).length;
+                        console.log(`📊 Tìm thấy ${revenueCount} bản ghi revenue:`, Object.keys(allData));
+
+                        if (revenueCount > 0) {
+                            applyFiltersAndSort();
+                            updateConnectionStatus('🟢 Đang đồng bộ');
+                        } else {
+                            console.warn('⚠️ Không tìm thấy dữ liệu revenue_* trong node gốc');
+                            allData = {};
+                            renderTable({});
+                            updateStats({});
+                            updateConnectionStatus('🟡 Không có dữ liệu revenue');
+                            document.getElementById('result').innerHTML = 
+                                '<div class="empty-state"><p>📭 Không tìm thấy dữ liệu revenue (revenue_001, revenue_002, ...)</p><p style="font-size: 0.9em; margin-top: 10px;">Vui lòng kiểm tra cấu trúc dữ liệu trong Firebase Console</p></div>';
+                        }
+                    } else {
+                        console.warn('⚠️ Node gốc không có dữ liệu hoặc trống');
+                        allData = {};
+                        renderTable({});
+                        updateStats({});
+                        updateConnectionStatus('🟡 Không có dữ liệu');
+                        document.getElementById('result').innerHTML = 
+                            '<div class="empty-state"><p>📭 Không có dữ liệu trong database</p><p style="font-size: 0.9em; margin-top: 10px;">Vui lòng kiểm tra Firebase Console</p></div>';
+                    }
+                }, (error) => {
+                    loadingEl.style.display = 'none';
+                    const errorMsg = `Lỗi khi lấy dữ liệu: ${error.message}`;
+                    console.error('❌ Lỗi Firebase:', error);
+                    console.error('Chi tiết lỗi:', {
+                        code: error.code,
+                        message: error.message,
+                        stack: error.stack
+                    });
+                    showError(errorMsg + '<br><small>Kiểm tra Console (F12) để xem chi tiết. Có thể do Database Rules không cho phép đọc.</small>');
+                    updateConnectionStatus('🔴 Lỗi đọc dữ liệu');
+                });
+            } catch (error) {
+                loadingEl.style.display = 'none';
+                const errorMsg = `Lỗi kết nối Firebase: ${error.message}`;
+                console.error('❌ Lỗi kết nối:', error);
+                showError(errorMsg);
+                updateConnectionStatus('🔴 Lỗi kết nối');
+            }
+        }
+
+        // ============================================
+        // HÀM ÁP DỤNG BỘ LỌC VÀ SẮP XẾP
+        // ============================================
+        function applyFiltersAndSort() {
+            let filtered = { ...allData };
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const statusFilter = document.getElementById('statusFilter').value;
+            const sortBy = document.getElementById('sortBy').value;
+
+            // Lọc theo tìm kiếm
+            if (searchTerm) {
+                Object.keys(filtered).forEach(key => {
+                    const item = filtered[key];
+                    const mktPt = String(item["MKT PT"] || "").toLowerCase();
+                    if (!mktPt.includes(searchTerm)) {
+                        delete filtered[key];
+                    }
+                });
+            }
+
+            // Lọc theo trạng thái
+            if (statusFilter) {
+                Object.keys(filtered).forEach(key => {
+                    const item = filtered[key];
+                    if (item["TRẠNG THÁI"] !== statusFilter) {
+                        delete filtered[key];
+                    }
+                });
+            }
+
+            // Sắp xếp
+            if (sortBy !== 'none') {
+                const itemsArray = Object.keys(filtered).map(key => ({
+                    key,
+                    ...filtered[key]
+                }));
+
+                itemsArray.sort((a, b) => {
+                    switch (sortBy) {
+                        case 'price-asc':
+                            return (parseFloat(a["GIÁ"] || 0) - parseFloat(b["GIÁ"] || 0));
+                        case 'price-desc':
+                            return (parseFloat(b["GIÁ"] || 0) - parseFloat(a["GIÁ"] || 0));
+                        case 'date-asc':
+                            return new Date(a["NGÀY GIỜ"] || 0) - new Date(b["NGÀY GIỜ"] || 0);
+                        case 'date-desc':
+                            return new Date(b["NGÀY GIỜ"] || 0) - new Date(a["NGÀY GIỜ"] || 0);
+                        default:
+                            return 0;
+                    }
+                });
+
+                filtered = {};
+                itemsArray.forEach(item => {
+                    filtered[item.key] = { ...item };
+                    delete filtered[item.key].key;
+                });
+            }
+
+            currentData = filtered;
+            renderTable(filtered);
+            updateStats(filtered);
+        }
+
+        // ============================================
+        // HÀM RENDER BẢNG DỮ LIỆU
+        // ============================================
+        function renderTable(dataObj) {
+            const resultDiv = document.getElementById('result');
+            
+            if (!dataObj || Object.keys(dataObj).length === 0) {
+                resultDiv.innerHTML = '<div class="empty-state"><p>📭 Không tìm thấy dữ liệu</p></div>';
+                return;
+            }
+
+            let html = `<table>
+                <thead>
+                    <tr>
+                        <th onclick="sortTable('MKT PT')">MKT PT</th>
+                        <th onclick="sortTable('GIÁ')">GIÁ</th>
+                        <th onclick="sortTable('NGÀY GIỜ')">NGÀY GIỜ</th>
+                        <th onclick="sortTable('TRẠNG THÁI')">TRẠNG THÁI</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+            Object.keys(dataObj).forEach(key => {
+                const r = dataObj[key];
+                const price = parseFloat(r["GIÁ"] || 0);
+                const status = String(r["TRẠNG THÁI"] || "").trim();
+                const statusClass = getStatusClass(status);
+
+                html += `<tr>
+                    <td>${escapeHtml(r["MKT PT"] || "")}</td>
+                    <td class="price">${formatPrice(price)}</td>
+                    <td>${escapeHtml(r["NGÀY GIỜ"] || "")}</td>
+                    <td><span class="status ${statusClass}">${escapeHtml(status)}</span></td>
+                </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            resultDiv.innerHTML = html;
+        }
+
+        // ============================================
+        // HÀM SẮP XẾP BẢNG
+        // ============================================
+        function sortTable(column) {
+            if (sortState.column === column) {
+                sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortState.column = column;
+                sortState.direction = 'asc';
+            }
+
+            const itemsArray = Object.keys(currentData).map(key => ({
+                key,
+                ...currentData[key]
+            }));
+
+            itemsArray.sort((a, b) => {
+                let aVal = a[column] || "";
+                let bVal = b[column] || "";
+
+                if (column === "GIÁ") {
+                    aVal = parseFloat(aVal) || 0;
+                    bVal = parseFloat(bVal) || 0;
+                } else if (column === "NGÀY GIỜ") {
+                    aVal = new Date(aVal) || 0;
+                    bVal = new Date(bVal) || 0;
+                } else {
+                    aVal = String(aVal).toLowerCase();
+                    bVal = String(bVal).toLowerCase();
+                }
+
+                if (sortState.direction === 'asc') {
+                    return aVal > bVal ? 1 : -1;
+                } else {
+                    return aVal < bVal ? 1 : -1;
+                }
+            });
+
+            const sortedData = {};
+            itemsArray.forEach(item => {
+                sortedData[item.key] = { ...item };
+                delete sortedData[item.key].key;
+            });
+
+            renderTable(sortedData);
+        }
+
+        // ============================================
+        // HÀM CẬP NHẬT THỐNG KÊ
+        // ============================================
+        function updateStats(dataObj) {
+            const dataArray = Object.values(dataObj || {});
+            const totalOrders = dataArray.length;
+            
+            const totalRevenue = dataArray.reduce((sum, item) => {
+                return sum + (parseFloat(item["GIÁ"] || 0));
+            }, 0);
+
+            const successOrders = dataArray.filter(item => {
+                const status = String(item["TRẠNG THÁI"] || "").toLowerCase();
+                return status.includes('thành công') || status.includes('hoàn thành');
+            }).length;
+
+            document.getElementById('totalOrders').textContent = totalOrders.toLocaleString('vi-VN');
+            document.getElementById('totalRevenue').textContent = formatPrice(totalRevenue);
+            document.getElementById('successOrders').textContent = successOrders.toLocaleString('vi-VN');
+        }
+
+        // ============================================
+        // HÀM FORMAT GIÁ TIỀN
+        // ============================================
+        function formatPrice(price) {
+            return new Intl.NumberFormat('vi-VN', {
+                style: 'currency',
+                currency: 'VND'
+            }).format(price);
+        }
+
+        // ============================================
+        // HÀM LẤY CLASS CHO TRẠNG THÁI
+        // ============================================
+        function getStatusClass(status) {
+            const statusLower = status.toLowerCase();
+            if (statusLower.includes('thành công') || statusLower.includes('hoàn thành')) {
+                return 'completed';
+            } else if (statusLower.includes('đang') || statusLower.includes('pending')) {
+                return 'pending';
+            } else if (statusLower.includes('hủy') || statusLower.includes('cancelled')) {
+                return 'cancelled';
+            } else {
+                return 'active';
+            }
+        }
+
+        // ============================================
+        // HÀM ESCAPE HTML ĐỂ TRÁNH XSS
+        // ============================================
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ============================================
+        // HÀM LÀM MỚI DỮ LIỆU
+        // ============================================
+        function refreshData() {
+            if (!database) {
+                showError('Không thể kết nối Firebase. Vui lòng kiểm tra cấu hình.');
+                updateConnectionStatus('🔴 Lỗi kết nối');
+                return;
+            }
+            updateConnectionStatus('🔄 Đang tải...');
+            fetchData();
+        }
+
+        // ============================================
+        // HÀM XÓA BỘ LỌC
+        // ============================================
+        function clearFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('statusFilter').value = '';
+            document.getElementById('sortBy').value = 'none';
+            applyFiltersAndSort();
+        }
+
+        // ============================================
+        // HÀM KIỂM TRA KHỞI TẠO FIREBASE
+        // ============================================
+        function checkFirebaseInitialized() {
+            // Với Modular SDK, Firebase đã được khởi tạo ở đầu module
+            // Chỉ cần kiểm tra database có tồn tại không
+            if (!database) {
+                console.error('Database chưa được khởi tạo');
+                showError('Database chưa được khởi tạo. Vui lòng kiểm tra cấu hình.');
+                updateConnectionStatus('🔴 Chưa khởi tạo');
+                return false;
+            }
+            return true;
+        }
+
+        // ============================================
+        // EVENT LISTENERS
+        // ============================================
+        function setupEventListeners() {
+            const searchInput = document.getElementById('searchInput');
+            const statusFilter = document.getElementById('statusFilter');
+            const sortBy = document.getElementById('sortBy');
+
+            if (searchInput) {
+                searchInput.addEventListener('input', applyFiltersAndSort);
+            }
+            if (statusFilter) {
+                statusFilter.addEventListener('change', applyFiltersAndSort);
+            }
+            if (sortBy) {
+                sortBy.addEventListener('change', applyFiltersAndSort);
+            }
+        }
+
+        // ============================================
+        // KHỞI TẠO ỨNG DỤNG
+        // ============================================
+        // Với ES modules, code chạy sau khi module load
+        // Đảm bảo DOM đã sẵn sàng
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            // DOM đã sẵn sàng
+            initApp();
+        }
+
+        function initApp() {
+            console.log('🚀 DOM đã sẵn sàng. Firebase đã được khởi tạo với Modular SDK v12.5.0');
+            console.log('📋 Cấu hình Firebase:', {
+                projectId: firebaseConfig.projectId,
+                databaseURL: firebaseConfig.databaseURL
+            });
+            
+            // Kiểm tra Firebase đã khởi tạo
+            if (checkFirebaseInitialized()) {
+                updateConnectionStatus('🟢 Đã kết nối');
+                
+                // Thiết lập event listeners
+                setupEventListeners();
+                
+                // Lấy dữ liệu
+                console.log('📥 Bắt đầu tải dữ liệu từ Firebase...');
+                fetchData();
+            }
+        }
+
+        // Export các hàm cần thiết ra window để có thể gọi từ HTML (onclick, etc.)
+        window.refreshData = refreshData;
+        window.clearFilters = clearFilters;
+        window.sortTable = sortTable;
+    </script>
+</body>
+</html>
+

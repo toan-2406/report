@@ -1,0 +1,26 @@
+{
+  "name": "fetch-sheet-data",
+  "version": "1.0.0",
+  "description": "Tool Node.js để lấy dữ liệu JSON từ Google Apps Script API",
+  "main": "fetch-sheet-data.js",
+  "scripts": {
+    "start": "node fetch-sheet-data.js",
+    "fetch": "node fetch-sheet-data.js",
+    "import": "node import-to-firebase.js",
+    "import:dry": "node import-to-firebase.js --dry-run",
+    "deploy": "firebase deploy --only hosting",
+    "deploy:init": "firebase init hosting"
+  },
+  "keywords": [
+    "google-apps-script",
+    "api",
+    "json",
+    "data-fetch"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=12.0.0"
+  }
+}
+
