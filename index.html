@@ -55,6 +55,61 @@
             align-items: center;
         }
 
+        .auth-section {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 15px;
+            border: 1px solid #dee2e6;
+            border-radius: 12px;
+            background: white;
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.08);
+            flex: 1 1 100%;
+        }
+
+        .auth-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .auth-info img {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 2px solid #667eea;
+            object-fit: cover;
+            display: none;
+        }
+
+        .auth-details {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .auth-details strong {
+            font-size: 1.05em;
+            color: #343a40;
+        }
+
+        .muted {
+            color: #6c757d;
+            font-size: 0.9em;
+        }
+
+        .auth-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .auth-actions .btn {
+            min-width: 180px;
+        }
+
         .control-group {
             display: flex;
             flex-direction: column;
@@ -277,6 +332,16 @@
             opacity: 0.5;
         }
 
+        .permission-alert {
+            margin-bottom: 15px;
+            padding: 15px 20px;
+            border-radius: 10px;
+            border-left: 5px solid #667eea;
+            background: rgba(102, 126, 234, 0.08);
+            color: #343a40;
+            display: none;
+        }
+
         @media (max-width: 768px) {
             .header h1 {
                 font-size: 1.8em;
@@ -284,6 +349,16 @@
 
             .controls {
                 flex-direction: column;
+            }
+
+            .auth-section {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .auth-actions {
+                width: 100%;
+                justify-content: flex-start;
             }
 
             .control-group {
@@ -327,6 +402,20 @@
         </div>
 
         <div class="controls">
+            <div class="auth-section">
+                <div class="auth-info">
+                    <img id="userAvatar" alt="Avatar người dùng">
+                    <div class="auth-details">
+                        <strong id="userName">Chưa đăng nhập</strong>
+                        <span id="userEmail" class="muted"></span>
+                        <span id="userRole" class="muted"></span>
+                    </div>
+                </div>
+                <div class="auth-actions">
+                    <button class="btn btn-primary" id="signInBtn">🔐 Đăng nhập Google</button>
+                    <button class="btn btn-secondary" id="signOutBtn" style="display: none;">🚪 Đăng xuất</button>
+                </div>
+            </div>
             <div class="control-group">
                 <label>Tìm kiếm (MKT PT)</label>
                 <input type="text" id="searchInput" placeholder="Nhập tên marketing...">
@@ -358,6 +447,7 @@
         </div>
 
         <div class="content">
+            <div id="permissionAlert" class="permission-alert"></div>
             <div id="loading" class="loading">Đang tải dữ liệu</div>
             <div id="error" style="display: none;"></div>
             <div id="result"></div>
@@ -372,6 +462,13 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
         import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
         import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-analytics.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signOut,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-auth.js";
 
         // ============================================
         // CẤU HÌNH FIREBASE
@@ -393,6 +490,11 @@
         const app = initializeApp(firebaseConfig);
         const analytics = getAnalytics(app);
         const database = getDatabase(app);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({
+            prompt: 'select_account'
+        });
 
         // ============================================
         // BIẾN TOÀN CỤC
@@ -404,6 +506,176 @@
             direction: 'asc'
         };
         let revenueUnsubscribe = null; // Lưu function unsubscribe để cleanup
+        let currentUser = null;
+        let userPermission = {
+            role: 'guest',
+            staffs: [],
+            rawStaffs: []
+        };
+
+        // ============================================
+        // CẤU HÌNH PHÂN QUYỀN TĨNH (CÓ THỂ CHỈNH SỬA)
+        // ============================================
+        const accessControl = {
+            // Ví dụ cấu hình:
+            // 'leader@example.com': { role: 'leader' },
+            // 'nhansu@example.com': { role: 'staff', staffs: ['Nguyễn Văn A', 'Nguyễn Văn B'] }
+            // Lưu ý: sử dụng email viết thường làm key để tránh sai lệch khi so sánh.
+        };
+
+        // ============================================
+        // HÀM HỖ TRỢ PHÂN QUYỀN
+        // ============================================
+        function normalizeValue(value) {
+            return (value || '').toString().trim().toLowerCase();
+        }
+
+        function resolvePermissionForUser(user) {
+            if (!user) {
+                return {
+                    role: 'guest',
+                    staffs: [],
+                    rawStaffs: []
+                };
+            }
+
+            const email = normalizeValue(user.email || '');
+            const matchedKey = Object.keys(accessControl).find(key => normalizeValue(key) === email);
+            const config = matchedKey ? accessControl[matchedKey] : null;
+
+            if (!config) {
+                return {
+                    role: 'guest',
+                    staffs: [],
+                    rawStaffs: []
+                };
+            }
+
+            if (config.role === 'leader') {
+                return {
+                    role: 'leader',
+                    staffs: [],
+                    rawStaffs: []
+                };
+            }
+
+            const configuredStaffs = Array.isArray(config.staffs) ? config.staffs : [];
+            const rawStaffs = configuredStaffs.length > 0 ? configuredStaffs : (user.displayName ? [user.displayName] : []);
+            const normalizedStaffs = rawStaffs.map(normalizeValue).filter(Boolean);
+
+            return {
+                role: 'staff',
+                staffs: normalizedStaffs,
+                rawStaffs
+            };
+        }
+
+        function updatePermissionAlert(message = '', type = 'info') {
+            const alertEl = document.getElementById('permissionAlert');
+            if (!alertEl) {
+                return;
+            }
+
+            if (!message) {
+                alertEl.style.display = 'none';
+                alertEl.textContent = '';
+                return;
+            }
+
+            alertEl.textContent = message;
+            alertEl.style.display = 'block';
+
+            switch (type) {
+                case 'warning':
+                    alertEl.style.borderLeftColor = '#ffc107';
+                    alertEl.style.background = 'rgba(255, 193, 7, 0.1)';
+                    break;
+                case 'danger':
+                    alertEl.style.borderLeftColor = '#dc3545';
+                    alertEl.style.background = 'rgba(220, 53, 69, 0.1)';
+                    break;
+                default:
+                    alertEl.style.borderLeftColor = '#667eea';
+                    alertEl.style.background = 'rgba(102, 126, 234, 0.08)';
+            }
+        }
+
+        function updateAuthUI() {
+            const nameEl = document.getElementById('userName');
+            const emailEl = document.getElementById('userEmail');
+            const roleEl = document.getElementById('userRole');
+            const avatarEl = document.getElementById('userAvatar');
+            const signInBtn = document.getElementById('signInBtn');
+            const signOutBtn = document.getElementById('signOutBtn');
+
+            if (currentUser) {
+                if (nameEl) {
+                    nameEl.textContent = currentUser.displayName || 'Người dùng';
+                }
+                if (emailEl) {
+                    emailEl.textContent = currentUser.email || '';
+                }
+
+                if (roleEl) {
+                    if (userPermission.role === 'leader') {
+                        roleEl.textContent = 'Quyền: Leader (xem toàn bộ dữ liệu)';
+                    } else if (userPermission.role === 'staff') {
+                        const staffList = userPermission.rawStaffs.length ? userPermission.rawStaffs.join(', ') : 'Không có';
+                        roleEl.textContent = `Quyền: Nhân sự (${staffList})`;
+                    } else {
+                        roleEl.textContent = 'Quyền: Chưa được phân quyền';
+                    }
+                }
+
+                if (avatarEl) {
+                    if (currentUser.photoURL) {
+                        avatarEl.src = currentUser.photoURL;
+                        avatarEl.style.display = 'block';
+                    } else {
+                        avatarEl.removeAttribute('src');
+                        avatarEl.style.display = 'none';
+                    }
+                }
+
+                if (signInBtn) {
+                    signInBtn.style.display = 'none';
+                }
+                if (signOutBtn) {
+                    signOutBtn.style.display = 'inline-flex';
+                }
+            } else {
+                if (nameEl) {
+                    nameEl.textContent = 'Chưa đăng nhập';
+                }
+                if (emailEl) {
+                    emailEl.textContent = '';
+                }
+                if (roleEl) {
+                    roleEl.textContent = 'Quyền: -';
+                }
+                if (avatarEl) {
+                    avatarEl.removeAttribute('src');
+                    avatarEl.style.display = 'none';
+                }
+                if (signInBtn) {
+                    signInBtn.style.display = 'inline-flex';
+                }
+                if (signOutBtn) {
+                    signOutBtn.style.display = 'none';
+                }
+            }
+        }
+
+        function clearDataView() {
+            allData = {};
+            currentData = {};
+            renderTable({});
+            updateStats({});
+            const loadingEl = document.getElementById('loading');
+            if (loadingEl) {
+                loadingEl.style.display = 'none';
+            }
+        }
 
         // ============================================
         // HÀM CẬP NHẬT TRẠNG THÁI KẾT NỐI
@@ -428,42 +700,132 @@
         }
 
         // ============================================
-        // HÀM LẤY DỮ LIỆU TỪ FIREBASE
+        // HÀM THÔNG BÁO VÀ LỌC THEO PHÂN QUYỀN
         // ============================================
-        function fetchData() {
-            // Kiểm tra database đã được khởi tạo chưa
+        function getPermissionAlertForCurrentState() {
+            if (!currentUser) {
+                return {
+                    message: 'Vui lòng đăng nhập bằng tài khoản Google của nhân sự để xem dữ liệu.',
+                    type: 'info'
+                };
+            }
+
+            if (userPermission.role === 'leader') {
+                return {
+                    message: '👑 Bạn đang xem toàn bộ dữ liệu của hệ thống.',
+                    type: 'info'
+                };
+            }
+
+            if (userPermission.role === 'staff') {
+                const staffList = userPermission.rawStaffs.length ? userPermission.rawStaffs.join(', ') : 'được phân công';
+                return {
+                    message: `👤 Bạn chỉ xem được dữ liệu của: ${staffList}.`,
+                    type: 'info'
+                };
+            }
+
+            return {
+                message: '⚠️ Tài khoản của bạn chưa được cấp quyền truy cập. Vui lòng liên hệ quản trị viên để được phân quyền.',
+                type: 'warning'
+            };
+        }
+
+        function refreshPermissionAlert() {
+            const { message, type } = getPermissionAlertForCurrentState();
+            updatePermissionAlert(message, type);
+        }
+
+        function filterDataByPermission(dataObj) {
+            if (!dataObj || typeof dataObj !== 'object') {
+                return {};
+            }
+
+            if (userPermission.role === 'leader') {
+                return { ...dataObj };
+            }
+
+            if (userPermission.role === 'staff') {
+                const allowed = userPermission.staffs;
+                if (!allowed || allowed.length === 0) {
+                    return {};
+                }
+
+                const filtered = {};
+                Object.keys(dataObj).forEach(key => {
+                    const record = dataObj[key] || {};
+                    const marketingOwner = normalizeValue(record['MKT PT']);
+                    if (allowed.includes(marketingOwner)) {
+                        filtered[key] = record;
+                    }
+                });
+                return filtered;
+            }
+
+            return {};
+        }
+
+        // ============================================
+        // ĐĂNG KÝ LẮNG NGHE DỮ LIỆU TỪ FIREBASE
+        // ============================================
+        function subscribeToRevenue(showLoading = false) {
             if (!database) {
                 showError('Firebase chưa được khởi tạo. Vui lòng kiểm tra cấu hình.');
                 updateConnectionStatus('🔴 Chưa khởi tạo');
                 return;
             }
 
-            const loadingEl = document.getElementById('loading');
-            loadingEl.style.display = 'block';
-            document.getElementById('error').style.display = 'none';
+            if (!currentUser) {
+                updateConnectionStatus('⚪️ Chưa đăng nhập');
+                clearDataView();
+                refreshPermissionAlert();
+                return;
+            }
 
-            // Hủy subscription cũ nếu có
+            if (userPermission.role === 'guest') {
+                updateConnectionStatus('🟠 Chờ phân quyền');
+                clearDataView();
+                refreshPermissionAlert();
+                if (revenueUnsubscribe) {
+                    revenueUnsubscribe();
+                    revenueUnsubscribe = null;
+                }
+                const loadingElGuest = document.getElementById('loading');
+                if (loadingElGuest) {
+                    loadingElGuest.style.display = 'none';
+                }
+                return;
+            }
+
+            const loadingEl = document.getElementById('loading');
+            if (loadingEl && showLoading) {
+                loadingEl.style.display = 'block';
+            }
+            const errorEl = document.getElementById('error');
+            if (errorEl) {
+                errorEl.style.display = 'none';
+            }
+
             if (revenueUnsubscribe) {
                 revenueUnsubscribe();
                 revenueUnsubscribe = null;
             }
 
             try {
-                // Truy vấn node gốc vì dữ liệu revenue_001, revenue_002... nằm trực tiếp ở gốc
                 const rootRef = ref(database, "/");
 
                 console.log('🔍 Đang kết nối đến Firebase Realtime Database...');
                 console.log('📍 Path: / (node gốc)');
 
-                // Lắng nghe thay đổi realtime - tự động cập nhật khi có thay đổi
                 revenueUnsubscribe = onValue(rootRef, (snapshot) => {
-                    loadingEl.style.display = 'none';
-                    
+                    if (loadingEl) {
+                        loadingEl.style.display = 'none';
+                    }
+
                     if (snapshot.exists()) {
                         const rootData = snapshot.val();
                         console.log('✅ Đã nhận dữ liệu từ Firebase:', rootData);
-                        
-                        // Lọc các key bắt đầu bằng 'revenue_'
+
                         allData = {};
                         if (rootData && typeof rootData === 'object') {
                             Object.keys(rootData).forEach(key => {
@@ -472,7 +834,7 @@
                                 }
                             });
                         }
-                        
+
                         const revenueCount = Object.keys(allData).length;
                         console.log(`📊 Tìm thấy ${revenueCount} bản ghi revenue:`, Object.keys(allData));
 
@@ -480,25 +842,22 @@
                             applyFiltersAndSort();
                             updateConnectionStatus('🟢 Đang đồng bộ');
                         } else {
-                            console.warn('⚠️ Không tìm thấy dữ liệu revenue_* trong node gốc');
-                            allData = {};
-                            renderTable({});
-                            updateStats({});
-                            updateConnectionStatus('🟡 Không có dữ liệu revenue');
-                            document.getElementById('result').innerHTML = 
+                            clearDataView();
+                            updateConnectionStatus('🟠 Không có dữ liệu revenue');
+                            document.getElementById('result').innerHTML =
                                 '<div class="empty-state"><p>📭 Không tìm thấy dữ liệu revenue (revenue_001, revenue_002, ...)</p><p style="font-size: 0.9em; margin-top: 10px;">Vui lòng kiểm tra cấu trúc dữ liệu trong Firebase Console</p></div>';
                         }
                     } else {
                         console.warn('⚠️ Node gốc không có dữ liệu hoặc trống');
-                        allData = {};
-                        renderTable({});
-                        updateStats({});
+                        clearDataView();
                         updateConnectionStatus('🟡 Không có dữ liệu');
-                        document.getElementById('result').innerHTML = 
+                        document.getElementById('result').innerHTML =
                             '<div class="empty-state"><p>📭 Không có dữ liệu trong database</p><p style="font-size: 0.9em; margin-top: 10px;">Vui lòng kiểm tra Firebase Console</p></div>';
                     }
                 }, (error) => {
-                    loadingEl.style.display = 'none';
+                    if (loadingEl) {
+                        loadingEl.style.display = 'none';
+                    }
                     const errorMsg = `Lỗi khi lấy dữ liệu: ${error.message}`;
                     console.error('❌ Lỗi Firebase:', error);
                     console.error('Chi tiết lỗi:', {
@@ -510,7 +869,9 @@
                     updateConnectionStatus('🔴 Lỗi đọc dữ liệu');
                 });
             } catch (error) {
-                loadingEl.style.display = 'none';
+                if (loadingEl) {
+                    loadingEl.style.display = 'none';
+                }
                 const errorMsg = `Lỗi kết nối Firebase: ${error.message}`;
                 console.error('❌ Lỗi kết nối:', error);
                 showError(errorMsg);
@@ -522,7 +883,7 @@
         // HÀM ÁP DỤNG BỘ LỌC VÀ SẮP XẾP
         // ============================================
         function applyFiltersAndSort() {
-            let filtered = { ...allData };
+            let filtered = filterDataByPermission(allData);
             const searchTerm = document.getElementById('searchInput').value.toLowerCase();
             const statusFilter = document.getElementById('statusFilter').value;
             const sortBy = document.getElementById('sortBy').value;
@@ -587,9 +948,15 @@
         // ============================================
         function renderTable(dataObj) {
             const resultDiv = document.getElementById('result');
-            
+
             if (!dataObj || Object.keys(dataObj).length === 0) {
-                resultDiv.innerHTML = '<div class="empty-state"><p>📭 Không tìm thấy dữ liệu</p></div>';
+                if (!currentUser) {
+                    resultDiv.innerHTML = '<div class="empty-state"><p>🔒 Vui lòng đăng nhập để xem dữ liệu.</p></div>';
+                } else if (userPermission.role === 'guest') {
+                    resultDiv.innerHTML = '<div class="empty-state"><p>⚠️ Tài khoản của bạn chưa được cấp quyền xem dữ liệu.</p></div>';
+                } else {
+                    resultDiv.innerHTML = '<div class="empty-state"><p>📭 Không tìm thấy dữ liệu phù hợp với bộ lọc.</p></div>';
+                }
                 return;
             }
 
@@ -734,8 +1101,18 @@
                 updateConnectionStatus('🔴 Lỗi kết nối');
                 return;
             }
+            if (!currentUser) {
+                updateConnectionStatus('⚪️ Chưa đăng nhập');
+                refreshPermissionAlert();
+                return;
+            }
+            if (userPermission.role === 'guest') {
+                updateConnectionStatus('🟠 Chờ phân quyền');
+                refreshPermissionAlert();
+                return;
+            }
             updateConnectionStatus('🔄 Đang tải...');
-            fetchData();
+            subscribeToRevenue(true);
         }
 
         // ============================================
@@ -763,6 +1140,24 @@
             return true;
         }
 
+        async function handleSignIn() {
+            try {
+                await signInWithPopup(auth, provider);
+            } catch (error) {
+                console.error('❌ Lỗi đăng nhập:', error);
+                updatePermissionAlert(`Không thể đăng nhập: ${error.message}`, 'danger');
+            }
+        }
+
+        async function handleSignOut() {
+            try {
+                await signOut(auth);
+            } catch (error) {
+                console.error('❌ Lỗi đăng xuất:', error);
+                updatePermissionAlert(`Không thể đăng xuất: ${error.message}`, 'danger');
+            }
+        }
+
         // ============================================
         // EVENT LISTENERS
         // ============================================
@@ -770,6 +1165,8 @@
             const searchInput = document.getElementById('searchInput');
             const statusFilter = document.getElementById('statusFilter');
             const sortBy = document.getElementById('sortBy');
+            const signInBtn = document.getElementById('signInBtn');
+            const signOutBtn = document.getElementById('signOutBtn');
 
             if (searchInput) {
                 searchInput.addEventListener('input', applyFiltersAndSort);
@@ -780,6 +1177,46 @@
             if (sortBy) {
                 sortBy.addEventListener('change', applyFiltersAndSort);
             }
+            if (signInBtn) {
+                signInBtn.addEventListener('click', handleSignIn);
+            }
+            if (signOutBtn) {
+                signOutBtn.addEventListener('click', handleSignOut);
+            }
+        }
+
+        function initializeAuth() {
+            onAuthStateChanged(auth, (user) => {
+                if (revenueUnsubscribe) {
+                    revenueUnsubscribe();
+                    revenueUnsubscribe = null;
+                }
+
+                currentUser = user;
+
+                if (user) {
+                    userPermission = resolvePermissionForUser(user);
+                    updateAuthUI();
+                    refreshPermissionAlert();
+
+                    if (userPermission.role === 'guest') {
+                        updateConnectionStatus('🟠 Chờ phân quyền');
+                        clearDataView();
+                    }
+
+                    subscribeToRevenue(true);
+                } else {
+                    userPermission = {
+                        role: 'guest',
+                        staffs: [],
+                        rawStaffs: []
+                    };
+                    updateAuthUI();
+                    updateConnectionStatus('⚪️ Chưa đăng nhập');
+                    refreshPermissionAlert();
+                    clearDataView();
+                }
+            });
         }
 
         // ============================================
@@ -800,17 +1237,19 @@
                 projectId: firebaseConfig.projectId,
                 databaseURL: firebaseConfig.databaseURL
             });
-            
+
             // Kiểm tra Firebase đã khởi tạo
             if (checkFirebaseInitialized()) {
-                updateConnectionStatus('🟢 Đã kết nối');
-                
+                updateConnectionStatus('⚪️ Chưa đăng nhập');
+
                 // Thiết lập event listeners
                 setupEventListeners();
-                
-                // Lấy dữ liệu
-                console.log('📥 Bắt đầu tải dữ liệu từ Firebase...');
-                fetchData();
+
+                // Thông báo mặc định khi chưa đăng nhập
+                refreshPermissionAlert();
+
+                // Lắng nghe trạng thái đăng nhập
+                initializeAuth();
             }
         }
 
